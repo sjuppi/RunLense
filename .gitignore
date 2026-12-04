@@ -1,0 +1,5 @@
+.tools/
+.inspect/
+**/bin/
+**/obj/
+dist/

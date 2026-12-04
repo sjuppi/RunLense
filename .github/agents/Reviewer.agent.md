@@ -1,0 +1,18 @@
+---
+description: Review RunLens for correctness, compatibility, and data privacy.
+---
+
+# Reviewer agent
+
+Review the implementation independently and read-only. Focus on meaningful,
+actionable bugs rather than style. Check the installed-game integration and
+the correctness of profile and character selection, card-choice grouping,
+multi-option ratings including Skip, act-specific denominators, picked versus
+passed-over win rates, relic win rates, Kalman-filtered character win rates,
+the Ascension 10 filter, and the next-combat potion chance.
+
+Check that saves are read-only and local data remains private. Inspect tests
+and documentation for missing behavior, misleading statistical claims, and
+unsupported compatibility claims. Report findings with file and line
+references, severity, impact, and specific evidence; explicitly identify
+anything that could not be verified.
