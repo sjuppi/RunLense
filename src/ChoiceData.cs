@@ -6,8 +6,15 @@ namespace RunLens;
 
 public sealed record ChoiceEvent(int Act, int Floor, int Offset, string[] Cards, bool SkipAvailable, string Choice);
 public sealed record CapturedRun(int Version, long Start, ulong Account, ulong Player, string Character,
-    string HistoryHash, ChoiceEvent[] Events);
+    string HistoryHash, ChoiceEvent[] Events, RunCohort? Cohort = null);
 public sealed record CompletedChoice(ChoiceEvent Event, bool Win);
+
+public sealed class ChoiceLoadDiagnostics
+{
+    public int OtherCohort;
+    public int AmbiguousCohort;
+    public int Invalid;
+}
 
 public static class ChoiceData
 {
@@ -33,18 +40,27 @@ public static class ChoiceData
         return expected.SequenceEqual(history.Skip(item.Offset).Take(item.Cards.Length));
     }
 
-    public static List<CompletedChoice> Validate(CapturedRun capture, string historyJson, string character, ulong account)
+    public static List<CompletedChoice> Validate(
+        CapturedRun capture,
+        string historyJson,
+        string character,
+        ulong account,
+        RunCohort target)
     {
         var result = new List<CompletedChoice>();
-        if (capture.Version != 1 || capture.Account != account || capture.Character != character ||
+        if (capture.Version is not (1 or 2) || capture.Account != account || capture.Character != character ||
             capture.Start <= 0 || capture.HistoryHash != Digest(historyJson) || capture.Events == null)
             return result;
         using var doc = JsonDocument.Parse(historyJson);
         var root = doc.RootElement;
-        if (!root.TryGetProperty("start_time", out var start) || start.GetInt64() != capture.Start ||
-            !root.TryGetProperty("ascension", out var ascension) || ascension.GetInt32() != 10 ||
+        if (!root.TryGetProperty("start_time", out var start) ||
+            start.ValueKind != JsonValueKind.Number || !start.TryGetInt64(out long savedStart) || savedStart != capture.Start ||
             !root.TryGetProperty("was_abandoned", out var abandoned) || abandoned.ValueKind != JsonValueKind.False ||
             !root.TryGetProperty("win", out var win) || win.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            return result;
+        if (!RunCohort.TryFromHistory(root, out var savedCohort) || savedCohort != target ||
+            (capture.Version == 1 && savedCohort!.Ascension != 10) ||
+            (capture.Version == 2 && capture.Cohort != savedCohort))
             return result;
         var players = root.GetProperty("players").EnumerateArray().ToArray();
         if (players.Count(p => p.GetProperty("id").GetUInt64() == capture.Player &&
@@ -76,28 +92,65 @@ public static class ChoiceData
         return result;
     }
 
-    public static List<CompletedChoice> Load(string dataDirectory, string historyDirectory, string character, ulong account)
+    public static List<CompletedChoice> Load(
+        string dataDirectory,
+        string historyDirectory,
+        string character,
+        ulong account,
+        RunCohort target,
+        out ChoiceLoadDiagnostics diagnostics)
     {
         var result = new List<CompletedChoice>();
+        diagnostics = new ChoiceLoadDiagnostics();
         if (!Directory.Exists(dataDirectory)) return result;
         foreach (string file in Directory.EnumerateFiles(dataDirectory, "*.json", SearchOption.TopDirectoryOnly))
         {
             try
             {
                 var capture = JsonSerializer.Deserialize<CapturedRun>(File.ReadAllText(file));
-                if (capture == null || Path.GetFileName(file) != capture.Start + ".json") continue;
+                if (capture == null || capture.Events == null || capture.Start <= 0) { diagnostics.Invalid++; continue; }
+                if (capture.Account != account || capture.Character != character) continue;
+                bool legacy = capture.Version == 1 && Path.GetFileName(file) == capture.Start + ".json";
+                bool current = capture.Version == 2 && capture.Cohort != null &&
+                    Path.GetFileName(file) == capture.Start + "." + capture.Cohort.StableId + ".json";
+                if (!legacy && !current)
+                {
+                    if (capture.Version is 1 or 2) diagnostics.AmbiguousCohort++;
+                    else diagnostics.Invalid++;
+                    continue;
+                }
                 string path = Path.Combine(historyDirectory, capture.Start + ".run");
-                if (File.Exists(path)) result.AddRange(Validate(capture, File.ReadAllText(path), character, account));
+                if (!File.Exists(path)) { diagnostics.Invalid++; continue; }
+                string historyJson = File.ReadAllText(path);
+                if (capture.HistoryHash != Digest(historyJson)) { diagnostics.Invalid++; continue; }
+                using var doc = JsonDocument.Parse(historyJson);
+                if (!RunCohort.TryFromHistory(doc.RootElement, out var savedCohort))
+                {
+                    diagnostics.AmbiguousCohort++;
+                    continue;
+                }
+                if (legacy && savedCohort!.Ascension != 10) { diagnostics.Invalid++; continue; }
+                if (current && capture.Cohort != savedCohort) { diagnostics.Invalid++; continue; }
+                if (savedCohort != target) { diagnostics.OtherCohort++; continue; }
+                var validated = Validate(capture, historyJson, character, account, target);
+                if (validated.Count < capture.Events.Length)
+                    diagnostics.Invalid += capture.Events.Length - validated.Count;
+                result.AddRange(validated);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException or OverflowException or KeyNotFoundException or ArgumentException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException or OverflowException or KeyNotFoundException or ArgumentException)
+            {
+                diagnostics.Invalid++;
+            }
         }
         return result;
     }
 
     public static void Write(string directory, CapturedRun capture)
     {
+        if (capture.Version != 2 || capture.Cohort == null)
+            throw new ArgumentException("Only cohort-tagged version 2 captures can be written.", nameof(capture));
         Directory.CreateDirectory(directory);
-        string target = Path.Combine(directory, capture.Start + ".json");
+        string target = Path.Combine(directory, capture.Start + "." + capture.Cohort.StableId + ".json");
         string temp = Path.Combine(directory, "." + Guid.NewGuid().ToString("N") + ".pending");
         try
         {

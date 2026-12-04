@@ -68,7 +68,10 @@ var gameHistory = new RunHistory
 };
 string gameJson = JsonSerializationUtility.ToJson(gameHistory);
 var offer = new RunLens.ChoiceEvent(1, 0, 0, new[] { "CARD.A", "CARD.B" }, true, "CARD.B");
-var captured = new RunLens.CapturedRun(1, 300, 123, 1, "CHARACTER.IRONCLAD", RunLens.ChoiceData.Digest(gameJson), new[] { offer });
-if (RunLens.ChoiceData.Validate(captured, gameJson, "CHARACTER.IRONCLAD", 123).Count != 1)
+var cohort = RunLens.RunCohort.Create(10, "standard", false, false, Array.Empty<string>())
+    ?? throw new Exception("Could not build smoke-test cohort.");
+var captured = new RunLens.CapturedRun(2, 300, 123, 1, "CHARACTER.IRONCLAD",
+    RunLens.ChoiceData.Digest(gameJson), new[] { offer }, cohort);
+if (RunLens.ChoiceData.Validate(captured, gameJson, "CHARACTER.IRONCLAD", 123, cohort).Count != 1)
     throw new Exception("Real game history serializer did not round-trip captured choice evidence.");
 Console.WriteLine("Installed-assembly Harmony patch smoke test passed.");

@@ -8,7 +8,7 @@ README and the relevant project documentation before making changes.
   assumptions, compatibility, validation, and known limitations accurately.
 - Preserve profile and character separation. Never transmit local game history
   or other private data to external services.
-- Restrict historical statistics to Ascension 10 runs and label the filter.
+- Separate historical statistics by exact ascension and game mode, and label the filters.
 - Treat Skip as an explicit choice in card-choice ratings where it is actually
   available. Explain how missing or ambiguous history is handled.
 - Describe win percentages as observational associations, not causal effects.

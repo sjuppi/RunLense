@@ -17,8 +17,8 @@ project documentation first.
   selection hover, including Random if supported by the recorded data.
 - Display the actual next-combat potion-drop chance using the current run's
   game mechanics and state, including fight-type differences where relevant.
-- Use only Ascension 10 runs from the active profile's local history; label
-  the filter and account correctly for
+- Use the active profile's local history and separate historical statistics
+  by ascension and game mode; label the filters. Account correctly for
   multiplayer, choice grouping, skips, and missing or ambiguous records.
 - Include focused tests, documentation, build and compatibility instructions,
   and honest explanations of limitations. Update affected documentation when

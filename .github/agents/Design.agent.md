@@ -9,8 +9,9 @@ unless asked. Verify relevant game and history interfaces against the installed
 game and local history, and consult public documentation when useful. Never send
 private local data to external services.
 
-Design per-profile, per-character statistics using only Ascension 10 runs, with
-clear denominators and sample counts. Card requirements include a multi-option choice rating with Skip as a
+Design per-profile, per-character statistics separated by every available
+ascension and game mode, with clear labels, denominators, and sample counts.
+Card requirements include a multi-option choice rating with Skip as a
 choice, pick rates by act, win rates when picked both by act and overall, and
 win rates when picked versus passed over when offered by act. Also account for
 relic win rates on hover and the actual chance of a potion drop in the next

@@ -26,6 +26,7 @@ public static class Capture
         public required ulong Account;
         public required ulong Player;
         public required string Character;
+        public required RunCohort Cohort;
         public readonly Dictionary<(int, int, int), ChoiceEvent?> Events = new();
     }
 
@@ -133,7 +134,8 @@ public static class Capture
     {
         var player = reward.Player;
         var state = player.RunState;
-        if (OtherModsLoaded() || !LocalContext.IsMe(player) || state.AscensionLevel != 10 || state.IsGameOver ||
+        if (OtherModsLoaded() || !LocalContext.IsMe(player) || state.IsGameOver ||
+            CohortFor(state) == null ||
             !SaveManager.Instance.IsProfileInitialized || choice == null) return null;
         var alternatives = (IReadOnlyList<CardRewardAlternative>)AlternativesField.GetValue(screen)!;
         bool skip = reward.CanSkip && alternatives.Count == 1 && alternatives[0].OptionId == "Skip" &&
@@ -177,7 +179,8 @@ public static class Capture
     {
         var player = reward.Player;
         var state = player.RunState;
-        if (!LocalContext.IsMe(player) || state.AscensionLevel != 10 ||
+        RunCohort? cohort = CohortFor(state);
+        if (!LocalContext.IsMe(player) || cohort == null ||
             state.CurrentActIndex + 1 != choice.Act || state.MapPointHistory[choice.Act - 1].Count - 1 != choice.Floor)
             return;
         var entries = state.CurrentMapPointHistoryEntry!.GetEntry(player.NetId).CardChoices
@@ -189,10 +192,18 @@ public static class Capture
         string character = player.Character.Id.ToString();
         if (!Buffers.TryGetValue(state, out var buffer))
         {
-            buffer = new RunBuffer { HistoryPath = path, Account = account, Player = player.NetId, Character = character };
+            buffer = new RunBuffer
+            {
+                HistoryPath = path,
+                Account = account,
+                Player = player.NetId,
+                Character = character,
+                Cohort = cohort
+            };
             Buffers.Add(state, buffer);
         }
-        if (buffer.HistoryPath != path || buffer.Account != account || buffer.Player != player.NetId || buffer.Character != character)
+        if (buffer.HistoryPath != path || buffer.Account != account || buffer.Player != player.NetId ||
+            buffer.Character != character || buffer.Cohort != cohort)
             return;
         var key = (choice.Act, choice.Floor, choice.Offset);
         if (buffer.Events.ContainsKey(key)) buffer.Events[key] = null;
@@ -203,7 +214,7 @@ public static class Capture
     {
         try
         {
-            if (OtherModsLoaded() || history.WasAbandoned || history.Ascension != 10 || history.StartTime <= 0 ||
+            if (OtherModsLoaded() || history.WasAbandoned || history.StartTime <= 0 ||
                 StartField.GetValue(RunManager.Instance) is not long start || history.StartTime != start) return;
             var state = Buffers.Keys.SingleOrDefault(s => s.Players.Any(LocalContext.IsMe));
             if (state == null || !Buffers.Remove(state, out var buffer)) return;
@@ -213,9 +224,12 @@ public static class Capture
             if (buffer.HistoryPath != path || buffer.Account != account ||
                 history.Players.Count(p => p.Id == buffer.Player && p.Character.ToString() == buffer.Character) != 1) return;
             string json = JsonSerializationUtility.ToJson(history);
-            var record = new CapturedRun(1, start, account, buffer.Player, buffer.Character,
-                ChoiceData.Digest(json), buffer.Events.Values.OfType<ChoiceEvent>().ToArray());
-            if (ChoiceData.Validate(record, json, buffer.Character, account).Count == 0) return;
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            if (!RunCohort.TryFromHistory(document.RootElement, out var savedCohort) ||
+                savedCohort != buffer.Cohort) return;
+            var record = new CapturedRun(2, start, account, buffer.Player, buffer.Character,
+                ChoiceData.Digest(json), buffer.Events.Values.OfType<ChoiceEvent>().ToArray(), buffer.Cohort);
+            if (ChoiceData.Validate(record, json, buffer.Character, account, buffer.Cohort).Count == 0) return;
             ChoiceData.Write(ChoiceData.DirectoryFor(path, account), record);
             Mod.InvalidateCache();
         }
@@ -223,4 +237,8 @@ public static class Capture
     }
 
     private static void CleanupPostfix() => Buffers.Clear();
+
+    private static RunCohort? CohortFor(IRunState state) =>
+        RunCohort.Create(state.AscensionLevel, state.GameMode.ToString(), state.IsCustomGame,
+            state.Players.Count > 1, state.Modifiers.Select(modifier => modifier.Id.ToString()));
 }

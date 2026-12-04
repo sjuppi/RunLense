@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Remove="smoke\**\*.cs" />
     <Compile Include="..\src\History.cs" Link="History.cs" />
+    <Compile Include="..\src\RunCohort.cs" Link="RunCohort.cs" />
     <Compile Include="..\src\PotionMath.cs" Link="PotionMath.cs" />
     <Compile Include="..\src\WinFilter.cs" Link="WinFilter.cs" />
     <Compile Include="..\src\ChoiceData.cs" Link="ChoiceData.cs" />

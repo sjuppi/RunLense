@@ -16,12 +16,17 @@ public sealed class History
     public int Loaded;
     public int Invalid;
     public int MissingTimestamp;
+    public int OtherCohort;
+    public int AmbiguousCohort;
     public bool DirectoryExists;
+    public RunCohort? Cohort;
     public ChoiceModel Choices = new();
+    public ChoiceLoadDiagnostics ChoiceDiagnostics = new();
 
-    public static History Load(string directory, string? character, ulong accountId)
+    public static History Load(string directory, string? character, ulong accountId, RunCohort cohort)
     {
         var result = new History();
+        result.Cohort = cohort;
         if (!Directory.Exists(directory)) return result;
         result.DirectoryExists = true;
         foreach (var path in Directory.EnumerateFiles(directory, "*.run", SearchOption.TopDirectoryOnly))
@@ -31,7 +36,7 @@ public sealed class History
             {
                 using var doc = JsonDocument.Parse(File.ReadAllText(path));
                 var one = new History();
-                one.Add(doc.RootElement, character, accountId);
+                one.Add(doc.RootElement, character, accountId, cohort);
                 result.Merge(one);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException or OverflowException)
@@ -46,6 +51,8 @@ public sealed class History
     {
         Loaded += other.Loaded;
         MissingTimestamp += other.MissingTimestamp;
+        OtherCohort += other.OtherCohort;
+        AmbiguousCohort += other.AmbiguousCohort;
         Outcomes.AddRange(other.Outcomes);
         foreach (var (id, count) in other.Relics)
             MergeCount(Relics, id, count);
@@ -63,7 +70,7 @@ public sealed class History
         existing.Wins += count.Wins;
     }
 
-    public void Add(JsonElement run, string? character, ulong accountId)
+    public void Add(JsonElement run, string? character, ulong accountId, RunCohort cohort)
     {
         if (!run.TryGetProperty("win", out var w) || w.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
             || !run.TryGetProperty("was_abandoned", out var abandoned)
@@ -71,9 +78,6 @@ public sealed class History
             || !run.TryGetProperty("players", out var players) || players.ValueKind != JsonValueKind.Array)
             throw new JsonException("Missing outcome or players");
         if (abandoned.GetBoolean()) return;
-        if (!run.TryGetProperty("ascension", out var ascension) ||
-            ascension.ValueKind != JsonValueKind.Number || !ascension.TryGetInt32(out int level) || level != 10)
-            return;
         var list = players.EnumerateArray().ToArray();
         var local = list.Where(p => p.TryGetProperty("id", out var id)
             && id.TryGetUInt64(out var n)
@@ -81,6 +85,16 @@ public sealed class History
             && p.TryGetProperty("character", out var c) && c.ValueKind == JsonValueKind.String
             && (character == null || c.GetString() == character)).ToArray();
         if (local.Length != 1) return;
+        if (!RunCohort.TryFromHistory(run, out var savedCohort))
+        {
+            AmbiguousCohort++;
+            return;
+        }
+        if (savedCohort != cohort)
+        {
+            OtherCohort++;
+            return;
+        }
         bool win = w.GetBoolean();
         if (run.TryGetProperty("start_time", out var start) && start.ValueKind == JsonValueKind.Number
             && start.TryGetInt64(out long timestamp) && timestamp > 0)

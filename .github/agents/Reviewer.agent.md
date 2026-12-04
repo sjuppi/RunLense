@@ -9,7 +9,8 @@ actionable bugs rather than style. Check the installed-game integration and
 the correctness of profile and character selection, card-choice grouping,
 multi-option ratings including Skip, act-specific denominators, picked versus
 passed-over win rates, relic win rates, Kalman-filtered character win rates,
-the Ascension 10 filter, and the next-combat potion chance.
+separation and labeling by ascension and game mode, and the next-combat potion
+chance.
 
 Check that saves are read-only and local data remains private. Inspect tests
 and documentation for missing behavior, misleading statistical claims, and
