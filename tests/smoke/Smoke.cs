@@ -67,7 +67,12 @@ var gameHistory = new RunHistory
         {
             new CardChoiceHistoryEntry { Card = new SerializableCard { Id = ModelId.Deserialize("CARD.B") }, wasPicked = true },
             new CardChoiceHistoryEntry { Card = new SerializableCard { Id = ModelId.Deserialize("CARD.A") }, wasPicked = false },
-        }, EventChoices = new() { new EventOptionHistoryEntry { Title = new LocString("events", "TEST.option") } } } }
+        }, EventChoices = new() { new EventOptionHistoryEntry { Title = new LocString("events", "TEST.option") } },
+            AncientChoices = new()
+            {
+                new AncientChoiceHistoryEntry(new LocString("relics", "TEST.title"), true),
+                new AncientChoiceHistoryEntry(new LocString("relics", "OTHER.title"), false)
+            } } }
     } } }
 };
 string gameJson = JsonSerializationUtility.ToJson(gameHistory);
@@ -80,6 +85,9 @@ using (var document = System.Text.Json.JsonDocument.Parse(gameJson))
     history.Add(document.RootElement, "CHARACTER.IRONCLAD", 123, cohort);
     if (!history.Events.TryGetValue(("EVENT.TEST", "events", "TEST.option"), out var count) || count.Picks != 1 || count.Wins != 1)
         throw new Exception("Real game history serializer did not round-trip event selections.");
+    if (!history.AncientChoices.TryGetValue(("EVENT.TEST", "relics", "TEST.title"), out var ancientCount) ||
+        ancientCount.Picks != 1 || ancientCount.Wins != 1 || history.AncientChoices.Count != 1)
+        throw new Exception("Real game history serializer did not round-trip ancient selections.");
 }
 if (AccessTools.DeclaredMethod(typeof(NEventOptionButton), "OnFocus") == null)
     throw new Exception("Event option hover integration not found.");

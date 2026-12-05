@@ -43,11 +43,18 @@ internal static class ItemTextTests
             $"{filter}\nRecorded selections: 0\nWin%: n/a", "empty event");
         Expect(ItemText.Event(missing, "EVENT.A", "events", "A.option", cohort),
             $"{filter}\nRecorded selections: n/a\nWin%: n/a", "missing history event");
+        Expect(ItemText.AncientChoice(missing, "EVENT.A", "relics", "A.title", cohort),
+            $"{filter}\nRecorded selections: n/a\nWin%: n/a", "missing ancient history");
 
         var history = new History { DirectoryExists = true };
         history.Events[("EVENT.A", "events", "A.option")] = new Counts { Picks = 4, Wins = 3 };
         Expect(ItemText.Event(history, "EVENT.A", "events", "A.option", cohort),
             $"{filter}\nRecorded selections: 4\nWin%: 75.0%", "event format");
+        history.AncientChoices[("EVENT.A", "relics", "A.title")] = new Counts { Picks = 2, Wins = 1 };
+        Expect(ItemText.AncientChoice(history, "EVENT.A", "relics", "A.title", cohort),
+            $"{filter}\nRecorded selections: 2\nWin%: 50.0%", "ancient relic option format");
+        Expect(ItemText.AncientChoice(history, "EVENT.A", "relics", "B.title", cohort),
+            $"{filter}\nRecorded selections: 0\nWin%: n/a", "unselected ancient relic option");
         history.Cards["CARD.A"] = new() { [1] = new Counts { Picks = 4, Wins = 3 } };
         history.Relics["RELIC.A"] = new Counts { Picks = 3, Wins = 2 };
         history.Choices.Scores["CARD.A"] = 1020;

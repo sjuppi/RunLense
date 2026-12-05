@@ -5,7 +5,7 @@ Run Lens is an **experimental** local-only Slay the Spire 2 mod for the installe
 * concise recorded picked-card wins and win percentages, observational card WAR, and a multi-option choice rating on card hover tips;
 * for eligible future card reward choices, Skip has its own rating and reward-screen hover;
 * final-inventory relic wins and win percentages on supported relic hover tips, with WAR unavailable;
-* recorded event-option selections and their win percentage on option hover;
+* recorded event-option and ancient relic-option selections and their win percentage on option hover;
 * a recent-weighted character win estimate and raw wins/sample count on character-selection hover;
 * current standard-combat potion roll chances to potion-slot hover tips.
 
@@ -14,6 +14,8 @@ Historical metrics are filtered to the **exact current or selected ascension, ga
 Card `Picked/won` counts recorded picks and wins, including repeated picks within a run. Card WAR is the sum over acts with both picked and passed captured offers of `picked wins - (passed wins / passed count) * picked count`; it is `n/a` if no act has both. It is an observational approximation, not a causal effect. Rating is the existing choice-preference model, including Skip when offered. Relic `Picked/won` counts runs ending with the relic and their wins, not all acquisitions; its WAR is `n/a` because replacement choices are unavailable. A missing history directory displays `n/a`, rather than treating missing data as zero.
 
 Event-option counts use the game's recorded selections in completed, non-abandoned matching runs; win% is wins divided by selections, including repeated selections in a run. History identifies options by event and saved localization key, so different choices sharing a saved key are combined, and missing or ambiguous event identities are excluded. Options the game does not record show `n/a`. In shared multiplayer events the recorded selection is the resolved group choice, not necessarily the local player's vote. Win% is an observational association, not the effect of choosing the option.
+
+Ancient relic options use the game's separate ancient-choice history, counting only entries marked chosen, keyed by ancient and option title. Unchosen offers are not selections. Missing or ambiguous identities are excluded, and different options sharing a title key are combined. These counts do not measure final relic ownership, and the win percentage is observational, not causal. Missing history shows `n/a`; a present history with no recorded selections shows zero and an unavailable win percentage.
 
 ### Editing item displays
 
@@ -48,6 +50,6 @@ Only the exact installed `sts2.dll` SHA-256 `DDCEB87905B6096DEB7BE975922E24A5399
 & '.\.tools\dotnet\dotnet.exe' run --project tests\smoke\Smoke.csproj -- 'C:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2\data_sts2_windows_x86_64'
 ```
 
-The first tests parsing, event selections, A0 and available-ascension bounds, mode/custom/modifier/multiplayer separation, profile/player/character isolation, abandoned runs, version-1 capture compatibility, capture lifecycle, duplicate/rollback rejection, item formatting and WAR, the multi-option model, the timestamp-ordered Kalman filter, invalid files, and potion math using synthetic data. To additionally check a local history directory without modifying it, append five arguments to the first command: `-- '<active history directory>' 'CHARACTER.IRONCLAD' <account-id> <ascension> <mode>`. That optional check reports only aggregate counts. The smoke test binds the Harmony patches and checks event-history serialization against the installed managed assembly, but does **not** initialize Godot or exercise an in-game reward or hover. In-game verification is still required.
+The first tests parsing, event and ancient selections, A0 and available-ascension bounds, mode/custom/modifier/multiplayer separation, profile/player/character isolation, abandoned runs, version-1 capture compatibility, capture lifecycle, duplicate/rollback rejection, item formatting and WAR, the multi-option model, the timestamp-ordered Kalman filter, invalid files, and potion math using synthetic data. To additionally check a local history directory without modifying it, append five arguments to the first command: `-- '<active history directory>' 'CHARACTER.IRONCLAD' <account-id> <ascension> <mode>`. That optional check reports only aggregate counts. The smoke test binds the Harmony patches and checks event and ancient-history serialization against the installed managed assembly, but does **not** initialize Godot or exercise an in-game reward or hover. In-game verification is still required.
 
 No run history, identifiers, or statistics are transmitted by this mod. It never writes game saves or histories. Completed captured choices are stored separately under `%LOCALAPPDATA%\RunLens\profiles\<profile-hash>`; deleting that directory removes the captured data. See the architecture document for privacy, reliability, and the estimator.

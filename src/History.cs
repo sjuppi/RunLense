@@ -13,6 +13,7 @@ public sealed class History
     public readonly Dictionary<string, Dictionary<int, Counts>> Cards = new();
     public readonly Dictionary<string, Counts> Relics = new();
     public readonly Dictionary<(string Event, string Table, string Key), Counts> Events = new();
+    public readonly Dictionary<(string Event, string Table, string Key), Counts> AncientChoices = new();
     public readonly List<RunOutcome> Outcomes = new();
     public int Loaded;
     public int Invalid;
@@ -59,6 +60,8 @@ public sealed class History
             MergeCount(Relics, id, count);
         foreach (var (id, count) in other.Events)
             MergeCount(Events, id, count);
+        foreach (var (id, count) in other.AncientChoices)
+            MergeCount(AncientChoices, id, count);
         foreach (var (id, acts) in other.Cards)
         {
             if (!Cards.TryGetValue(id, out var existing)) Cards[id] = existing = new();
@@ -128,13 +131,15 @@ public sealed class History
                         if (eventId != null && stat.TryGetProperty("event_choices", out var events) && events.ValueKind == JsonValueKind.Array)
                         {
                             foreach (var choice in events.EnumerateArray())
+                                AddEventChoice(Events, eventId, choice, win);
+                        }
+                        if (eventId != null && stat.TryGetProperty("ancient_choice", out var ancient) && ancient.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var choice in ancient.EnumerateArray())
                             {
-                                if (!choice.TryGetProperty("title", out var title) || title.ValueKind != JsonValueKind.Object
-                                    || !title.TryGetProperty("table", out var table) || table.ValueKind != JsonValueKind.String
-                                    || !title.TryGetProperty("key", out var key) || key.ValueKind != JsonValueKind.String) continue;
-                                string? tableName = table.GetString(), keyName = key.GetString();
-                                if (string.IsNullOrEmpty(tableName) || string.IsNullOrEmpty(keyName)) continue;
-                                AddCount(Events, (eventId, tableName, keyName), win);
+                                if (choice.ValueKind == JsonValueKind.Object &&
+                                    choice.TryGetProperty("was_chosen", out var chosen) && chosen.ValueKind == JsonValueKind.True)
+                                    AddEventChoice(AncientChoices, eventId, choice, win);
                             }
                         }
                         if (!stat.TryGetProperty("card_choices", out var choices) || choices.ValueKind != JsonValueKind.Array) continue;
@@ -152,6 +157,18 @@ public sealed class History
             }
         }
         Loaded++;
+    }
+
+    private static void AddEventChoice(Dictionary<(string Event, string Table, string Key), Counts> counts,
+        string eventId, JsonElement choice, bool win)
+    {
+        if (choice.ValueKind != JsonValueKind.Object ||
+            !choice.TryGetProperty("title", out var title) || title.ValueKind != JsonValueKind.Object ||
+            !title.TryGetProperty("table", out var table) || table.ValueKind != JsonValueKind.String ||
+            !title.TryGetProperty("key", out var key) || key.ValueKind != JsonValueKind.String) return;
+        string? tableName = table.GetString(), keyName = key.GetString();
+        if (string.IsNullOrEmpty(tableName) || string.IsNullOrEmpty(keyName)) return;
+        AddCount(counts, (eventId, tableName, keyName), win);
     }
 
     private static string? EventId(JsonElement floor)

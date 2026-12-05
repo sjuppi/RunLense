@@ -73,6 +73,33 @@ Check(eventHistory.Events[("EVENT.A", "events", "A.option")].Picks == 4 &&
       eventHistory.Events[("EVENT.B", "events", "A.option")].Picks == 2 &&
       !eventHistory.Events.ContainsKey(("EVENT.A", "events", "A.other")),
     "event selections count repeated local choices, matching event and completed cohort; ambiguous rooms are excluded");
+const string ancientRun = """
+{"win":true,"was_abandoned":false,"ascension":10,"game_mode":"standard","modifiers":[],
+ "players":[{"id":123,"character":"CHARACTER.IRONCLAD"},{"id":456,"character":"CHARACTER.IRONCLAD"}],
+ "map_point_history":[[{"rooms":[{"room_type":"event","model_id":"EVENT.ANCIENT"}],"player_stats":[
+  {"player_id":123,"ancient_choice":[
+   {"title":{"table":"relics","key":"A.title"},"was_chosen":true},
+   {"title":{"table":"relics","key":"B.title"},"was_chosen":false},
+   {"title":{"table":"relics","key":"C.title"}},
+   {"title":{"table":"relics","key":"D.title"},"was_chosen":"true"}
+  ]},
+  {"player_id":456,"ancient_choice":[{"title":{"table":"relics","key":"B.title"},"was_chosen":true}]}
+ ]}]]}
+""";
+var ancientHistory = new History();
+Add(ancientHistory, ancientRun, standardA10Multi);
+Add(ancientHistory, ancientRun.Replace("\"win\":true", "\"win\":false"), standardA10Multi);
+Add(ancientHistory, ancientRun.Replace("\"ascension\":10", "\"ascension\":9"), standardA10Multi);
+Add(ancientHistory, ancientRun.Replace("\"game_mode\":\"standard\"", "\"game_mode\":\"daily\""), standardA10Multi);
+Add(ancientHistory, ancientRun.Replace("\"was_abandoned\":false", "\"was_abandoned\":true"), standardA10Multi);
+Add(ancientHistory, ancientRun, standardA10Multi, character: "CHARACTER.SILENT");
+Add(ancientHistory, ancientRun.Replace("\"room_type\":\"event\",\"model_id\":\"EVENT.ANCIENT\"",
+    "\"room_type\":\"event\",\"model_id\":\"EVENT.ANCIENT\"},{\"room_type\":\"event\",\"model_id\":\"EVENT.OTHER\""), standardA10Multi);
+Check(ancientHistory.AncientChoices.Count == 1 &&
+      ancientHistory.AncientChoices[("EVENT.ANCIENT", "relics", "A.title")].Picks == 2 &&
+      ancientHistory.AncientChoices[("EVENT.ANCIENT", "relics", "A.title")].Wins == 1 &&
+      ancientHistory.Events.Count == 0,
+    "ancient choices include only chosen local options from completed matching runs with unambiguous events");
 Add(history, run.Replace("\"was_abandoned\":false", "\"was_abandoned\":true"), standardA10Multi);
 Add(history, run, standardA10Multi, character: "CHARACTER.SILENT");
 Add(history, run, standardA10Multi, account: 999);
@@ -249,6 +276,12 @@ try
     Check(eventDisk.Events[("EVENT.A", "events", "A.option")].Picks == 4 &&
           eventDisk.Events[("EVENT.A", "events", "A.option")].Wins == 2,
         "event selections merge across completed history files");
+    File.WriteAllText(Path.Combine(fixture, "ancient-win.run"), ancientRun);
+    File.WriteAllText(Path.Combine(fixture, "ancient-loss.run"), ancientRun.Replace("\"win\":true", "\"win\":false"));
+    var ancientDisk = History.Load(fixture, "CHARACTER.IRONCLAD", 123, standardA10Multi);
+    Check(ancientDisk.AncientChoices[("EVENT.ANCIENT", "relics", "A.title")].Picks == 2 &&
+          ancientDisk.AncientChoices[("EVENT.ANCIENT", "relics", "A.title")].Wins == 1,
+        "ancient selections merge across completed history files");
     string prospective = Path.Combine(fixture, "prospective");
     File.WriteAllText(Path.Combine(fixture, "300.run"), evidence);
     ChoiceData.Write(prospective, currentCapture);

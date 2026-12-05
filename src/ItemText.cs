@@ -42,9 +42,16 @@ public static class ItemText
     }
 
     public static string Event(History data, string eventId, string table, string key, RunCohort cohort)
+        => EventChoice(data, data.Events, eventId, table, key, cohort);
+
+    public static string AncientChoice(History data, string eventId, string table, string key, RunCohort cohort)
+        => EventChoice(data, data.AncientChoices, eventId, table, key, cohort);
+
+    private static string EventChoice(History data, Dictionary<(string Event, string Table, string Key), Counts> counts,
+        string eventId, string table, string key, RunCohort cohort)
     {
         if (!data.DirectoryExists) return $"{Filter(cohort)}\nRecorded selections: n/a\nWin%: n/a";
-        data.Events.TryGetValue((eventId, table, key), out var count);
+        counts.TryGetValue((eventId, table, key), out var count);
         int picks = count?.Picks ?? 0;
         int wins = count?.Wins ?? 0;
         return $"{Filter(cohort)}\nRecorded selections: {picks}\nWin%: {Percent(wins, picks)}";

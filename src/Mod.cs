@@ -121,7 +121,13 @@ public static class Mod
                     if (eventButton.Event.Owner?.NetId != player.NetId) return;
                     title = eventButton.Option.Title;
                     var name = eventButton.Option.HistoryName;
-                    text = !eventButton.Option.ShouldSaveChoiceToHistory
+                    if (eventButton.Event is AncientEventModel && eventButton.Option.Relic != null)
+                    {
+                        name = eventButton.Option.Title;
+                        text = data == null ? $"{ItemText.Filter(cohort)}\n{pending}"
+                            : ItemText.AncientChoice(data, eventButton.Event.Id.ToString(), name.LocTable, name.LocEntryKey, cohort);
+                    }
+                    else text = !eventButton.Option.ShouldSaveChoiceToHistory
                         ? $"{ItemText.Filter(cohort)}\nRecorded selections: n/a\nWin%: n/a"
                         : data == null ? $"{ItemText.Filter(cohort)}\n{pending}"
                         : ItemText.Event(data, eventButton.Event.Id.ToString(), name.LocTable, name.LocEntryKey, cohort);
