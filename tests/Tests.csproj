@@ -14,5 +14,6 @@
     <Compile Include="..\src\ChoiceData.cs" Link="ChoiceData.cs" />
     <Compile Include="..\src\ChoiceModel.cs" Link="ChoiceModel.cs" />
     <Compile Include="..\src\ChoiceAttempt.cs" Link="ChoiceAttempt.cs" />
+    <Compile Include="..\src\ItemText.cs" Link="ItemText.cs" />
   </ItemGroup>
 </Project>

@@ -7,8 +7,11 @@ using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
 using MegaCrit.Sts2.Core.Nodes.Screens.CardSelection;
+using MegaCrit.Sts2.Core.Nodes.Events;
 using MegaCrit.Sts2.Core.Nodes;
+using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Modding;
+using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Runs.History;
 using MegaCrit.Sts2.Core.Models;
@@ -59,17 +62,27 @@ var gameHistory = new RunHistory
     Players = new() { new RunHistoryPlayer { Id = 1, Character = ModelId.Deserialize("CHARACTER.IRONCLAD") } },
     MapPointHistory = new() { new() { new MapPointHistoryEntry
     {
+        Rooms = new() { new MapPointRoomHistoryEntry { RoomType = RoomType.Event, ModelId = ModelId.Deserialize("EVENT.TEST") } },
         PlayerStats = new() { new PlayerMapPointHistoryEntry { PlayerId = 1, CardChoices = new()
         {
             new CardChoiceHistoryEntry { Card = new SerializableCard { Id = ModelId.Deserialize("CARD.B") }, wasPicked = true },
             new CardChoiceHistoryEntry { Card = new SerializableCard { Id = ModelId.Deserialize("CARD.A") }, wasPicked = false },
-        } } }
+        }, EventChoices = new() { new EventOptionHistoryEntry { Title = new LocString("events", "TEST.option") } } } }
     } } }
 };
 string gameJson = JsonSerializationUtility.ToJson(gameHistory);
 var offer = new RunLens.ChoiceEvent(1, 0, 0, new[] { "CARD.A", "CARD.B" }, true, "CARD.B");
 var cohort = RunLens.RunCohort.Create(10, "standard", false, false, Array.Empty<string>())
     ?? throw new Exception("Could not build smoke-test cohort.");
+using (var document = System.Text.Json.JsonDocument.Parse(gameJson))
+{
+    var history = new RunLens.History();
+    history.Add(document.RootElement, "CHARACTER.IRONCLAD", 123, cohort);
+    if (!history.Events.TryGetValue(("EVENT.TEST", "events", "TEST.option"), out var count) || count.Picks != 1 || count.Wins != 1)
+        throw new Exception("Real game history serializer did not round-trip event selections.");
+}
+if (AccessTools.DeclaredMethod(typeof(NEventOptionButton), "OnFocus") == null)
+    throw new Exception("Event option hover integration not found.");
 var captured = new RunLens.CapturedRun(2, 300, 123, 1, "CHARACTER.IRONCLAD",
     RunLens.ChoiceData.Digest(gameJson), new[] { offer }, cohort);
 if (RunLens.ChoiceData.Validate(captured, gameJson, "CHARACTER.IRONCLAD", 123, cohort).Count != 1)

@@ -11,12 +11,15 @@ private local data to external services.
 
 Design per-profile, per-character statistics separated by every available
 ascension and game mode, with clear labels, denominators, and sample counts.
-Card requirements include a multi-option choice rating with Skip as a
-choice, pick rates by act, win rates when picked both by act and overall, and
-win rates when picked versus passed over when offered by act. Also account for
-relic win rates on hover and the actual chance of a potion drop in the next
-combat. Design a Kalman-filtered, recency-weighted character win rate for
-character-selection hover, including Random if supported by the recorded data.
+Card hovers show picked/won counts, win percentage, observational WAR, and a
+multi-option choice rating with Skip where available. WAR compares captured
+picked and passed outcomes, scaled by the number picked; it is unavailable
+without both groups. Relic hovers use the same format without a rating, and
+WAR is unavailable without replacement-choice data. Keep these hovers concise
+and label the filters without displaying diagnostic metadata. Also account
+for the actual chance of a potion drop in the next combat. Design a
+Kalman-filtered, recency-weighted character win rate for character-selection
+hover, including Random if supported by the recorded data.
 
 Explain the effects of small samples, missing or ambiguous choices, choice
 grouping, and observational bias. Report an actionable design, supporting

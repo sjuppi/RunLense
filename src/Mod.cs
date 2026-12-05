@@ -15,6 +15,7 @@ using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Cards.Holders;
+using MegaCrit.Sts2.Core.Nodes.Events;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Potions;
 using MegaCrit.Sts2.Core.Nodes.Relics;
@@ -84,6 +85,7 @@ public static class Mod
             if (player == null || !SaveManager.Instance.IsProfileInitialized) return;
 
             CardModel? card = (owner as NCardHolder)?.CardModel;
+            NEventOptionButton? eventButton = owner as NEventOptionButton;
             RelicModel? relic = owner switch
             {
                 NRelicInventoryHolder h => h.Relic?.Model,
@@ -92,7 +94,7 @@ public static class Mod
                 _ => null
             };
             bool potion = owner is NPotionHolder;
-            if (card == null && relic == null && !potion) return;
+            if (card == null && relic == null && !potion && eventButton == null) return;
 
             string text;
             LocString title;
@@ -108,21 +110,31 @@ public static class Mod
                     state.Modifiers.Select(modifier => modifier.Id.ToString()));
                 if (cohort == null)
                 {
-                    title = card?.TitleLocString ?? relic!.Title;
+                    title = card?.TitleLocString ?? relic?.Title ?? eventButton!.Option.Title;
                     text = "Historical statistics unavailable: this run's ascension, mode, or modifiers are ambiguous.";
                     hoverTips = hoverTips.Append(new HoverTip(title, text));
                     return;
                 }
                 var (data, pending) = GetHistory(player.Character.Id.ToString(), cohort);
-                if (card != null)
+                if (eventButton != null)
+                {
+                    if (eventButton.Event.Owner?.NetId != player.NetId) return;
+                    title = eventButton.Option.Title;
+                    var name = eventButton.Option.HistoryName;
+                    text = !eventButton.Option.ShouldSaveChoiceToHistory
+                        ? $"{ItemText.Filter(cohort)}\nRecorded selections: n/a\nWin%: n/a"
+                        : data == null ? $"{ItemText.Filter(cohort)}\n{pending}"
+                        : ItemText.Event(data, eventButton.Event.Id.ToString(), name.LocTable, name.LocEntryKey, cohort);
+                }
+                else if (card != null)
                 {
                     title = card.TitleLocString;
-                    text = data == null ? pending : CardText(data, card.Id.ToString(), cohort);
+                    text = data == null ? $"{ItemText.Filter(cohort)}\n{pending}" : ItemText.Card(data, card.Id.ToString(), cohort);
                 }
                 else
                 {
                     title = relic!.Title;
-                    text = data == null ? pending : RelicText(data, relic.Id.ToString(), cohort);
+                    text = data == null ? $"{ItemText.Filter(cohort)}\n{pending}" : ItemText.Relic(data, relic.Id.ToString(), cohort);
                 }
             }
             hoverTips = hoverTips.Append(new HoverTip(title, text));
@@ -179,8 +191,7 @@ public static class Mod
             }
             if (__instance.Character is RandomCharacter or RotatingCharacter)
             {
-                string text = $"[b]Historical filter[/b]\n{cohort.FilterLabel}\n" +
-                    "No Random-specific history is recorded. Runs store the resolved character, so other characters are not combined.";
+                string text = $"[b]Historical filter[/b]\n{cohort.FilterLabel}\n";
                 NHoverTipSet.CreateAndShow(__instance, new HoverTip(__instance.Character.Title, text))
                     ?.SetGlobalPosition(__instance.GlobalPosition + new Vector2(-90, -180));
                 return;
@@ -200,10 +211,7 @@ public static class Mod
         string result = estimate is { } e
             ? $"{e.Probability * 100:0.0}% recent-weighted; {e.Wins}/{e.Runs} wins"
             : "No dated completed runs in this cohort.";
-        return $"[b]Historical filter[/b]\n{cohort.FilterLabel}\n[b]Character win estimate[/b]\n{result}\n" +
-            "Kalman estimate ordered by run start; abandoned excluded.\n" +
-            $"Undated excluded: {data.MissingTimestamp}; other cohorts excluded: {data.OtherCohort}; " +
-            $"ambiguous cohort records: {data.AmbiguousCohort}; unreadable: {data.Invalid}.";
+        return $"[b]Historical filter[/b]\n{cohort.FilterLabel}\n[b]Character win estimate[/b]\n{result}\n";
     }
 
     private static void SkipFocus(NCardRewardAlternativeButton __instance)
@@ -244,60 +252,16 @@ public static class Mod
         var lines = new List<string>
         {
             "[b]Historical filter[/b]", cohort.FilterLabel, "[b]Captured Skip[/b]",
-            $"Choice rating: {data.Choices.Scores[ChoiceData.Skip]:0} (all acts)"
+            $"Choice rating: {data.Choices.Scores[ChoiceData.Skip]:0}"
         };
         foreach (var (act, c) in acts.OrderBy(kv => kv.Key))
             lines.Add($"Act {act}: skip rate {Rate(c.Picked, c.Offered)}; win when skipped {Rate(c.PickWins, c.Picked)}; " +
-                $"win when a card was picked {Rate(c.PassWins, c.Passed)}");
-        lines.Add("Skip only counts when the reward was ultimately skipped. Observational, not causal.");
-        lines.Add(ChoiceDiagnosticText(data));
+                $"win when picked {Rate(c.PassWins, c.Passed)}");
         return string.Join("\n", lines);
     }
 
     private static string Rate(int wins, int count) =>
         count == 0 ? "— (0)" : $"{100.0 * wins / count:0.0}% ({wins}/{count})";
-
-    private static string CardText(History data, string id, RunCohort cohort)
-    {
-        if (!data.DirectoryExists) return $"[b]Historical filter[/b]\n{cohort.FilterLabel}\nNo local history directory for the active profile.";
-        var lines = new List<string> { "[b]Historical filter[/b]", cohort.FilterLabel, "[b]Captured offers (completed runs)[/b]" };
-        if (data.Choices.Counts.TryGetValue(id, out var captured))
-        {
-            string cardRating = data.Choices.Scores.TryGetValue(id, out var cardScore) ? cardScore.ToString("0") : "n/a";
-            string skipRating = data.Choices.Scores.TryGetValue(ChoiceData.Skip, out var score) ? score.ToString("0") : "n/a";
-            lines.Add($"Choice rating: {cardRating}; Skip: {skipRating} (all acts)");
-            foreach (var (act, c) in captured.OrderBy(kv => kv.Key))
-                lines.Add($"Act {act}: pick rate {Rate(c.Picked, c.Offered)}; win picked {Rate(c.PickWins, c.Picked)}; " +
-                    $"win passed {Rate(c.PassWins, c.Passed)}");
-            lines.Add($"Captured offers: {data.Choices.Events}; preference, not predicted win chance.");
-        }
-        else lines.Add("No eligible captured offers for this card yet.");
-        if (Capture.OtherModsLoaded()) lines.Add("New capture disabled while other mods are loaded.");
-        lines.Add(ChoiceDiagnosticText(data));
-        lines.Add("[b]History: recorded picks[/b]");
-        if (data.Cards.TryGetValue(id, out var acts))
-        {
-            foreach (var (act, c) in acts.OrderBy(kv => kv.Key))
-                lines.Add($"Act {act}: {Rate(c.Wins, c.Picks)}");
-            lines.Add($"Total: {Rate(acts.Values.Sum(c => c.Wins), acts.Values.Sum(c => c.Picks))}");
-        }
-        else lines.Add("No recorded picks.");
-        lines.Add("Wins / picked entries; observational, not causal.");
-        lines.Add($"Eligible local runs: {data.Loaded}; other cohorts excluded: {data.OtherCohort}; " +
-            $"ambiguous cohort records: {data.AmbiguousCohort}; unreadable: {data.Invalid}");
-        return string.Join("\n", lines);
-    }
-
-    private static string RelicText(History data, string id, RunCohort cohort)
-    {
-        if (!data.DirectoryExists) return $"[b]Historical filter[/b]\n{cohort.FilterLabel}\nNo local history directory for the active profile.";
-        data.Relics.TryGetValue(id, out var c);
-        return $"[b]Historical filter[/b]\n{cohort.FilterLabel}\n[b]Local relic outcome[/b]\n" +
-            $"Win with relic at run end: {Rate(c?.Wins ?? 0, c?.Picks ?? 0)}\n" +
-            "Wins / finished runs retaining this relic. Observational; removed relics are not counted.\n" +
-            $"Eligible local runs: {data.Loaded}; other cohorts excluded: {data.OtherCohort}; " +
-            $"ambiguous cohort records: {data.AmbiguousCohort}; unreadable: {data.Invalid}";
-    }
 
     private static string ChoiceDiagnosticText(History data) =>
         $"Choice data: other cohorts excluded {data.ChoiceDiagnostics.OtherCohort}; " +
@@ -342,8 +306,7 @@ public static class Mod
         float current = player.PlayerOdds.PotionReward.CurrentValue;
         bool forced = player.IsActiveForHooks && player.Relics.Any(r => r is WhiteBeastStatue && !r.IsMelted);
         string Chance(bool elite) => $"{100 * PotionMath.StandardChance(current, elite, forced):0.0}%";
-        return "[b]Next standard combat potion roll[/b]\n" +
-            $"Normal: {Chance(false)}; elite: {Chance(true)}; nonfinal boss: {Chance(false)}.\n" +
-            "Final boss: no default rewards. Special encounters, extra rewards or other mods may override these odds.";
-    }
+        return
+            $"Normal: {Chance(false)}; elite: {Chance(true)}; nonfinal boss: {Chance(false)}.\n";
+            }
 }

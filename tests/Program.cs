@@ -52,6 +52,27 @@ Check(history.Loaded == 1, "eligible multiplayer run");
 Check(history.Cards["CARD.A"][1].Picks == 1 && history.Cards["CARD.A"][2].Wins == 1, "act and picked outcomes");
 Check(!history.Cards.ContainsKey("CARD.B"), "never mix unpicked or other player's cards");
 Check(history.Relics["RELIC.A"].Picks == 1 && !history.Relics.ContainsKey("RELIC.B"), "deduplicate retained local relics");
+const string eventRun = """
+{"win":true,"was_abandoned":false,"ascension":10,"game_mode":"standard","modifiers":[],
+ "players":[{"id":123,"character":"CHARACTER.IRONCLAD"},{"id":456,"character":"CHARACTER.IRONCLAD"}],
+ "map_point_history":[[{"rooms":[{"room_type":"event","model_id":"EVENT.A"}],"player_stats":[
+  {"player_id":123,"event_choices":[{"title":{"table":"events","key":"A.option"}},{"title":{"table":"events","key":"A.option"}}]},
+  {"player_id":456,"event_choices":[{"title":{"table":"events","key":"A.other"}}]}
+ ]}]]}
+""";
+var eventHistory = new History();
+Add(eventHistory, eventRun, standardA10Multi);
+Add(eventHistory, eventRun.Replace("\"win\":true", "\"win\":false"), standardA10Multi);
+Add(eventHistory, eventRun.Replace("\"ascension\":10", "\"ascension\":9"), standardA10Multi);
+Add(eventHistory, eventRun.Replace("\"was_abandoned\":false", "\"was_abandoned\":true"), standardA10Multi);
+Add(eventHistory, eventRun.Replace("\"model_id\":\"EVENT.A\"", "\"model_id\":\"EVENT.B\""), standardA10Multi);
+Add(eventHistory, eventRun.Replace("\"room_type\":\"event\",\"model_id\":\"EVENT.A\"",
+    "\"room_type\":\"event\",\"model_id\":\"EVENT.A\"},{\"room_type\":\"event\",\"model_id\":\"EVENT.B\""), standardA10Multi);
+Check(eventHistory.Events[("EVENT.A", "events", "A.option")].Picks == 4 &&
+      eventHistory.Events[("EVENT.A", "events", "A.option")].Wins == 2 &&
+      eventHistory.Events[("EVENT.B", "events", "A.option")].Picks == 2 &&
+      !eventHistory.Events.ContainsKey(("EVENT.A", "events", "A.other")),
+    "event selections count repeated local choices, matching event and completed cohort; ambiguous rooms are excluded");
 Add(history, run.Replace("\"was_abandoned\":false", "\"was_abandoned\":true"), standardA10Multi);
 Add(history, run, standardA10Multi, character: "CHARACTER.SILENT");
 Add(history, run, standardA10Multi, account: 999);
@@ -222,6 +243,12 @@ try
     var disk = History.Load(fixture, "CHARACTER.IRONCLAD", 123, standardA10Solo);
     Check(disk.Loaded == 1 && disk.Invalid == 2, "only valid .run files count; no partial file contributions");
     Check(disk.Relics["RELIC.A"].Picks == 1, "invalid file must not add partial relic counts");
+    File.WriteAllText(Path.Combine(fixture, "event-win.run"), eventRun);
+    File.WriteAllText(Path.Combine(fixture, "event-loss.run"), eventRun.Replace("\"win\":true", "\"win\":false"));
+    var eventDisk = History.Load(fixture, "CHARACTER.IRONCLAD", 123, standardA10Multi);
+    Check(eventDisk.Events[("EVENT.A", "events", "A.option")].Picks == 4 &&
+          eventDisk.Events[("EVENT.A", "events", "A.option")].Wins == 2,
+        "event selections merge across completed history files");
     string prospective = Path.Combine(fixture, "prospective");
     File.WriteAllText(Path.Combine(fixture, "300.run"), evidence);
     ChoiceData.Write(prospective, currentCapture);
@@ -253,4 +280,5 @@ if (args.Length == 5)
     Console.WriteLine($"Real local history: {actual.Loaded} matching runs, {actual.OtherCohort} other cohorts, " +
         $"{actual.AmbiguousCohort} ambiguous, {actual.Invalid} unreadable.");
 }
+ItemTextTests.Run();
 Console.WriteLine("All tests passed.");
